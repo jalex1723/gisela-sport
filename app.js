@@ -52,7 +52,7 @@
   const schemas = {
     clientes:{title:"Cliente",fields:[["nombre","Nombre del cliente","text",true],["tipo","Tipo de cliente","select",true,["Particular","Institucional"]],["telefono","Teléfono","tel"],["correo","Correo electrónico","email"]]},
     inventario:{title:"Producto",fields:[["producto","Nombre del producto","text",true],["talla","Talla","text",true],["color","Color","text",true],["stock","Existencias","number",true],["precio","Precio unitario (COP)","number",true]]},
-    ventas:{title:"Venta",fields:[["fecha","Fecha","date",true],["cliente","Cliente","text",true],["producto","Producto o descripción","text",true],["cantidad","Cantidad","number",true],["valor","Valor unitario (COP)","number",true],["estado","Estado","select",true,["Registrada","Pagada","Pendiente"]]]},
+    ventas:{title:"Venta",fields:[["fecha","Fecha","date",true],["cliente","Cliente","text",true],["productoId","Producto del inventario","select",true],["cantidad","Cantidad","number",true],["valor","Valor unitario (COP)","number",true],["estado","Estado","select",true,["Registrada","Pagada","Pendiente"]]]},
     cotizaciones:{title:"Cotización",fields:[["numero","Número de cotización","text",true],["cliente","Cliente","text",true],["fecha","Fecha","date",true],["descripcion","Descripción","text",true],["valor","Valor (COP)","number",true],["estado","Estado","select",true,["Pendiente","Aprobada","Rechazada"]]]}
   };
   let editing = null;
@@ -62,7 +62,7 @@
     document.getElementById("modalTitle").textContent=(record?"Editar ":"Nuevo ")+schema.title.toLowerCase();
     document.getElementById("formFields").innerHTML=schema.fields.map(([key,label,kind,required,opts])=>{
       const value=record?.[key]??(kind==="date"?new Date().toISOString().slice(0,10):"");
-      if(kind==="select") return `<label>${label}<select name="${key}" ${required?"required":""}>${opts.map(o=>`<option ${value===o?"selected":""}>${o}</option>`).join("")}</select></label>`;
+      if(kind==="select") { const choices = type==="ventas" && key==="productoId" ? data.inventario.map(p=>({value:String(p.id),label:`${p.producto} · Talla ${p.talla} · ${p.color} (Stock: ${p.stock})`})) : opts.map(o=>({value:o,label:o})); const selected = type==="ventas" && key==="productoId" ? String(record?.productoId ?? "") : String(value); return `<label>${label}<select name="${key}" ${required?"required":""}><option value="">Selecciona una opción</option>${choices.map(o=>`<option value="${esc(o.value)}" ${selected===o.value?"selected":""}>${esc(o.label)}</option>`).join("")}</select></label>`; }
       return `<label>${label}<input name="${key}" type="${kind}" value="${esc(value)}" ${required?"required":""} ${kind==="number"?'min="0" step="1"':""}></label>`;
     }).join("");
     const modal=document.getElementById("modal"); modal.classList.add("show"); modal.setAttribute("aria-hidden","false");
@@ -96,7 +96,7 @@
     document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>openForm(b.dataset.edit,b.dataset.id)));
     document.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>{
       const type=b.dataset.delete,id=Number(b.dataset.id);
-      if(confirm("¿Deseas eliminar este registro?")){data[type]=data[type].filter(x=>x.id!==id);save();render();}
+      if(confirm("¿Deseas eliminar este registro?")){if(type==="ventas"){const sale=data.ventas.find(x=>x.id===id);const product=data.inventario.find(p=>p.id===Number(sale?.productoId));if(product)product.stock+=Number(sale.cantidad||0);}data[type]=data[type].filter(x=>x.id!==id);save();render();}
     }));
     const search=document.getElementById("searchInput");
     if(search) search.addEventListener("input",()=>{const q=search.value.toLocaleLowerCase("es");document.querySelectorAll("tbody tr").forEach(tr=>tr.style.display=tr.textContent.toLocaleLowerCase("es").includes(q)?"":"none");});
@@ -105,7 +105,7 @@
       e.preventDefault();if(!editing)return;
       const type=editing.type, values=Object.fromEntries(new FormData(e.currentTarget).entries());
       ["cantidad","valor","precio","stock"].forEach(k=>{if(values[k]!==undefined)values[k]=Number(values[k]);});
-      if(type==="ventas") values.total=values.cantidad*values.valor;
+      if(type==="ventas"){const product=data.inventario.find(p=>p.id===Number(values.productoId));if(!product){alert("Selecciona un producto válido del inventario.");return;}const old=editing.id?data.ventas.find(x=>x.id===editing.id):null;const oldProduct=old?data.inventario.find(p=>p.id===Number(old.productoId)):null;if(oldProduct)oldProduct.stock+=Number(old.cantidad||0);if(product.stock<Number(values.cantidad)){if(oldProduct)oldProduct.stock-=Number(old.cantidad||0);alert(`Existencias insuficientes. Stock disponible: ${product.stock} unidades.`);return;}product.stock-=Number(values.cantidad);values.producto=product.producto;values.valor=Number(product.precio);values.productoId=product.id;values.total=Number(values.cantidad)*values.valor;}
       if(editing.id){const i=data[type].findIndex(x=>x.id===editing.id);data[type][i]={...data[type][i],...values};}
       else data[type].push({id:Date.now(),...values});
       save();closeForm();render();
