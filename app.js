@@ -67,6 +67,12 @@
     }).join("");
     const modal=document.getElementById("modal"); modal.classList.add("show"); modal.setAttribute("aria-hidden","false");
   }
+  function printQuote(id){
+    const q=data.cotizaciones.find(x=>x.id===Number(id));if(!q)return;
+    const w=window.open("","_blank","width=850,height=700");if(!w){alert("Permite las ventanas emergentes para imprimir la cotización.");return;}
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Cotización ${esc(q.numero)}</title><style>body{font-family:Arial,sans-serif;color:#26364a;margin:40px}header{border-bottom:4px solid #142d4e;padding-bottom:18px;display:flex;justify-content:space-between}.brand{font-size:28px;font-weight:bold;color:#142d4e}.brand span{color:#e99b31}.muted{color:#68788b;font-size:13px}.number{font-size:22px;color:#142d4e;margin-top:35px}.details{margin:28px 0;padding:18px;background:#f3f5f8;line-height:1.8}.line{display:flex;justify-content:space-between;border-bottom:1px solid #dce2e9;padding:16px 0}.total{font-size:21px;font-weight:bold;text-align:right;margin-top:24px}.sign{display:flex;justify-content:space-between;margin-top:100px}.sign div{width:42%;border-top:1px solid #526174;padding-top:9px;text-align:center;font-size:13px}.foot{margin-top:45px;text-align:center;color:#8290a2;font-size:11px}@media print{body{margin:20mm}}</style></head><body><header><div><div class="brand">GISELA <span>SPORT</span></div><div class="muted">Uniformes y artículos deportivos</div></div><div><b>COTIZACIÓN</b><div class="muted">Documento comercial</div></div></header><div class="number">Cotización ${esc(q.numero)}</div><div class="details"><b>Cliente:</b> ${esc(q.cliente)}<br><b>Fecha:</b> ${esc(q.fecha)}<br><b>Estado:</b> ${esc(q.estado)}</div><div class="line"><b>Descripción</b><b>Valor</b></div><div class="line"><span>${esc(q.descripcion)}</span><span>${money(q.valor)}</span></div><div class="total">TOTAL: ${money(q.valor)}</div><div class="sign"><div>Elaborado por<br>Gisela Sport</div><div>Aceptación del cliente</div></div><div class="foot">Gracias por confiar en Gisela Sport.</div><script>window.onload=()=>window.print();<\/script></body></html>`);
+    w.document.close();
+  }
   function closeForm(){const m=document.getElementById("modal");m.classList.remove("show");m.setAttribute("aria-hidden","true");editing=null;}
   function render() {
     if(page==="index") {
@@ -83,7 +89,7 @@
     } else if(page==="ventas") {
       shell(`${toolbar("Buscar venta o cliente","add:ventas","+ Nueva venta")}<section class="panel">${table(["Fecha","Cliente","Producto","Cantidad","Total","Estado","Acciones"],data.ventas.map(x=>`<tr><td>${esc(x.fecha)}</td><td>${esc(x.cliente)}</td><td>${esc(x.producto)}</td><td>${x.cantidad}</td><td>${money(x.total)}</td><td>${esc(x.estado)}</td><td>${actionButtons("ventas",x.id)}</td></tr>`))}</section>`);
     } else if(page==="cotizaciones") {
-      shell(`${toolbar("Buscar cotización o cliente","add:cotizaciones","+ Nueva cotización")}<section class="panel">${table(["Número","Cliente","Fecha","Descripción","Valor","Estado","Acciones"],data.cotizaciones.map(x=>`<tr><td>${esc(x.numero)}</td><td>${esc(x.cliente)}</td><td>${esc(x.fecha)}</td><td>${esc(x.descripcion)}</td><td>${money(x.valor)}</td><td><select class="status-select" data-status="${x.id}"><option ${x.estado==="Pendiente"?"selected":""}>Pendiente</option><option ${x.estado==="Aprobada"?"selected":""}>Aprobada</option><option ${x.estado==="Rechazada"?"selected":""}>Rechazada</option></select></td><td>${actionButtons("cotizaciones",x.id)}</td></tr>`))}</section>`);
+      shell(`${toolbar("Buscar cotización o cliente","add:cotizaciones","+ Nueva cotización")}<section class="panel">${table(["Número","Cliente","Fecha","Descripción","Valor","Estado","Acciones"],data.cotizaciones.map(x=>`<tr><td>${esc(x.numero)}</td><td>${esc(x.cliente)}</td><td>${esc(x.fecha)}</td><td>${esc(x.descripcion)}</td><td>${money(x.valor)}</td><td><select class="status-select" data-status="${x.id}"><option ${x.estado==="Pendiente"?"selected":""}>Pendiente</option><option ${x.estado==="Aprobada"?"selected":""}>Aprobada</option><option ${x.estado==="Rechazada"?"selected":""}>Rechazada</option></select></td><td>${actionButtons("cotizaciones",x.id)}<button class="small-btn" data-print-quote="${x.id}">Imprimir</button></td></tr>`))}</section>`);
     } else if(page==="reportes") {
       const total=data.ventas.reduce((s,x)=>s+Number(x.total||0),0), stock=data.inventario.reduce((s,x)=>s+Number(x.stock||0),0);
       const max=Math.max(1,...data.ventas.map(x=>Number(x.total||0)));
@@ -94,6 +100,7 @@
   function bind(){
     document.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>openForm(b.dataset.action.split(":")[1])));
     document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>openForm(b.dataset.edit,b.dataset.id)));
+    document.querySelectorAll("[data-print-quote]").forEach(b=>b.addEventListener("click",()=>printQuote(b.dataset.printQuote)));
     document.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>{
       const type=b.dataset.delete,id=Number(b.dataset.id);
       if(confirm("¿Deseas eliminar este registro?")){if(type==="ventas"){const sale=data.ventas.find(x=>x.id===id);const product=data.inventario.find(p=>p.id===Number(sale?.productoId));if(product)product.stock+=Number(sale.cantidad||0);}data[type]=data[type].filter(x=>x.id!==id);save();render();}
