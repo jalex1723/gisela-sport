@@ -1,0 +1,118 @@
+(() => {
+  const KEY = "giselaSportData";
+  const defaults = {
+    clientes: [
+      {id:1,nombre:"Consejo Comunitario La Esperanza",tipo:"Institucional",telefono:"",correo:""},
+      {id:2,nombre:"Cliente particular",tipo:"Particular",telefono:"",correo:""}
+    ],
+    inventario: [
+      {id:1,producto:"Camiseta deportiva",talla:"M",color:"Azul",stock:35,precio:45000},
+      {id:2,producto:"Sudadera",talla:"L",color:"Negro",stock:18,precio:65000},
+      {id:3,producto:"Camibuso",talla:"12",color:"Blanco",stock:42,precio:55000}
+    ],
+    ventas: [
+      {id:1,fecha:"2026-11-11",cliente:"Cliente institucional",producto:"Uniformes deportivos",cantidad:1,valor:1250000,total:1250000,estado:"Registrada"},
+      {id:2,fecha:"2026-11-08",cliente:"Cliente particular",producto:"Camisetas",cantidad:1,valor:350000,total:350000,estado:"Pagada"}
+    ],
+    cotizaciones: [
+      {id:1,numero:"CT-003",cliente:"Consejo Comunitario La Esperanza",fecha:"2026-11-11",descripcion:"Uniformes deportivos",valor:2400000,estado:"Pendiente"},
+      {id:2,numero:"CT-002",cliente:"Cliente institucional",fecha:"2026-11-05",descripcion:"Dotación deportiva",valor:1800000,estado:"Aprobada"}
+    ]
+  };
+  let data;
+  try { data = JSON.parse(localStorage.getItem(KEY)) || defaults; } catch { data = defaults; }
+  Object.keys(defaults).forEach(k => { if (!Array.isArray(data[k])) data[k] = defaults[k]; });
+  const save = () => localStorage.setItem(KEY, JSON.stringify(data));
+  const money = n => new Intl.NumberFormat("es-CO",{style:"currency",currency:"COP",maximumFractionDigits:0}).format(Number(n)||0);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const page = location.pathname.split("/").pop().replace(".html","") || "index";
+  const names = {index:"Panel principal",ventas:"Ventas",inventario:"Inventario",clientes:"Clientes",cotizaciones:"Cotizaciones",reportes:"Reportes"};
+  const nav = [["index","Panel principal"],["ventas","Ventas"],["inventario","Inventario"],["clientes","Clientes"],["cotizaciones","Cotizaciones"],["reportes","Reportes"]];
+  const shell = content => {
+    document.title = (names[page]||"Gisela Sport")+" | Gisela Sport";
+    document.getElementById("app").innerHTML = `
+      <header><div class="brand">GISELA <strong>SPORT</strong><small>Sistema de gestión</small></div><div class="user">Usuario administrador</div></header>
+      <div class="layout"><aside><h3>MENÚ PRINCIPAL</h3>${nav.map(([p,n])=>`<a class="${page===p?"active":""}" href="${p==="index"?"index.html":p+".html"}">${n}</a>`).join("")}</aside>
+      <main><div class="top"><div><p class="crumb">Gisela Sport / ${names[page]}</p><h1>${names[page]}</h1><p class="desc">${descriptions[page]||""}</p></div><span class="tag">SISTEMA WEB</span></div>${content}</main></div>
+      <footer>Gisela Sport · Sistema de gestión académico · 2026</footer>
+      <div id="modal" class="modal" aria-hidden="true"><div class="modal-card"><button class="close" type="button" aria-label="Cerrar">×</button><h2 id="modalTitle">Registro</h2><form id="recordForm"><div id="formFields"></div><div class="form-actions"><button type="button" class="secondary" id="cancelModal">Cancelar</button><button type="submit">Guardar información</button></div></form></div></div>`;
+  };
+  const descriptions = {
+    index:"Resumen general de la operación de Gisela Sport.",
+    ventas:"Registra las ventas y consulta los movimientos del negocio.",
+    inventario:"Controla prendas, tallas, colores, precios y existencias.",
+    clientes:"Administra los datos de clientes particulares e institucionales.",
+    cotizaciones:"Crea cotizaciones y realiza seguimiento a su estado.",
+    reportes:"Consulta indicadores generales de ventas e inventario."
+  };
+  const stat = (label,value,note) => `<article><small>${label}</small><b>${value}</b><span>${note}</span></article>`;
+  const table = (headers, rows, empty="No hay registros todavía.") => `<div class="table-wrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.length?rows.join(""):`<tr><td colspan="${headers.length}" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
+  const toolbar = (placeholder,action,label) => `<div class="toolbar"><input id="searchInput" placeholder="${placeholder}" aria-label="${placeholder}"><button data-action="${action}">${label}</button></div>`;
+  const actionButtons = (type,id) => `<div class="actions"><button class="small-btn" data-edit="${type}" data-id="${id}">Editar</button><button class="small-btn danger" data-delete="${type}" data-id="${id}">Eliminar</button></div>`;
+  const schemas = {
+    clientes:{title:"Cliente",fields:[["nombre","Nombre del cliente","text",true],["tipo","Tipo de cliente","select",true,["Particular","Institucional"]],["telefono","Teléfono","tel"],["correo","Correo electrónico","email"]]},
+    inventario:{title:"Producto",fields:[["producto","Nombre del producto","text",true],["talla","Talla","text",true],["color","Color","text",true],["stock","Existencias","number",true],["precio","Precio unitario (COP)","number",true]]},
+    ventas:{title:"Venta",fields:[["fecha","Fecha","date",true],["cliente","Cliente","text",true],["producto","Producto o descripción","text",true],["cantidad","Cantidad","number",true],["valor","Valor unitario (COP)","number",true],["estado","Estado","select",true,["Registrada","Pagada","Pendiente"]]]},
+    cotizaciones:{title:"Cotización",fields:[["numero","Número de cotización","text",true],["cliente","Cliente","text",true],["fecha","Fecha","date",true],["descripcion","Descripción","text",true],["valor","Valor (COP)","number",true],["estado","Estado","select",true,["Pendiente","Aprobada","Rechazada"]]]}
+  };
+  let editing = null;
+  function openForm(type,id=null) {
+    const schema=schemas[type], record=id?data[type].find(x=>x.id===Number(id)):null;
+    editing={type,id:record?.id||null};
+    document.getElementById("modalTitle").textContent=(record?"Editar ":"Nuevo ")+schema.title.toLowerCase();
+    document.getElementById("formFields").innerHTML=schema.fields.map(([key,label,kind,required,opts])=>{
+      const value=record?.[key]??(kind==="date"?new Date().toISOString().slice(0,10):"");
+      if(kind==="select") return `<label>${label}<select name="${key}" ${required?"required":""}>${opts.map(o=>`<option ${value===o?"selected":""}>${o}</option>`).join("")}</select></label>`;
+      return `<label>${label}<input name="${key}" type="${kind}" value="${esc(value)}" ${required?"required":""} ${kind==="number"?'min="0" step="1"':""}></label>`;
+    }).join("");
+    const modal=document.getElementById("modal"); modal.classList.add("show"); modal.setAttribute("aria-hidden","false");
+  }
+  function closeForm(){const m=document.getElementById("modal");m.classList.remove("show");m.setAttribute("aria-hidden","true");editing=null;}
+  function render() {
+    if(page==="index") {
+      const total=data.ventas.reduce((s,x)=>s+Number(x.total||0),0);
+      shell(`<section class="stats">${stat("Ventas registradas",data.ventas.length,"Movimientos guardados")}${stat("Total vendido",money(total),"Suma de ventas registradas")}${stat("Productos registrados",data.inventario.length,"Referencias en inventario")}${stat("Clientes",data.clientes.length,"Registros guardados")}</section>
+      <section class="panel"><h2>Actividad reciente</h2>${table(["Módulo","Detalle","Estado"],[
+        ...data.ventas.slice(-3).reverse().map(x=>`<tr><td>Venta</td><td>${esc(x.cliente)} · ${esc(x.producto)}</td><td>${esc(x.estado)}</td></tr>`),
+        ...data.cotizaciones.slice(-2).reverse().map(x=>`<tr><td>Cotización</td><td>${esc(x.numero)} · ${esc(x.cliente)}</td><td>${esc(x.estado)}</td></tr>`)
+      ])}</section><p class="hint">Los indicadores se actualizan con los registros guardados en este navegador.</p>`);
+    } else if(page==="clientes") {
+      shell(`${toolbar("Buscar cliente","add:clientes","+ Nuevo cliente")}<section class="panel">${table(["Nombre","Tipo","Teléfono","Correo","Acciones"],data.clientes.map(x=>`<tr><td>${esc(x.nombre)}</td><td>${esc(x.tipo)}</td><td>${esc(x.telefono||"—")}</td><td>${esc(x.correo||"—")}</td><td>${actionButtons("clientes",x.id)}</td></tr>`))}</section>`);
+    } else if(page==="inventario") {
+      shell(`${toolbar("Buscar producto","add:inventario","+ Agregar producto")}<section class="panel">${table(["Producto","Talla","Color","Existencias","Precio unitario","Acciones"],data.inventario.map(x=>`<tr><td>${esc(x.producto)}</td><td>${esc(x.talla)}</td><td>${esc(x.color)}</td><td>${x.stock}</td><td>${money(x.precio)}</td><td>${actionButtons("inventario",x.id)}</td></tr>`))}</section>`);
+    } else if(page==="ventas") {
+      shell(`${toolbar("Buscar venta o cliente","add:ventas","+ Nueva venta")}<section class="panel">${table(["Fecha","Cliente","Producto","Cantidad","Total","Estado","Acciones"],data.ventas.map(x=>`<tr><td>${esc(x.fecha)}</td><td>${esc(x.cliente)}</td><td>${esc(x.producto)}</td><td>${x.cantidad}</td><td>${money(x.total)}</td><td>${esc(x.estado)}</td><td>${actionButtons("ventas",x.id)}</td></tr>`))}</section>`);
+    } else if(page==="cotizaciones") {
+      shell(`${toolbar("Buscar cotización o cliente","add:cotizaciones","+ Nueva cotización")}<section class="panel">${table(["Número","Cliente","Fecha","Descripción","Valor","Estado","Acciones"],data.cotizaciones.map(x=>`<tr><td>${esc(x.numero)}</td><td>${esc(x.cliente)}</td><td>${esc(x.fecha)}</td><td>${esc(x.descripcion)}</td><td>${money(x.valor)}</td><td><select class="status-select" data-status="${x.id}"><option ${x.estado==="Pendiente"?"selected":""}>Pendiente</option><option ${x.estado==="Aprobada"?"selected":""}>Aprobada</option><option ${x.estado==="Rechazada"?"selected":""}>Rechazada</option></select></td><td>${actionButtons("cotizaciones",x.id)}</td></tr>`))}</section>`);
+    } else if(page==="reportes") {
+      const total=data.ventas.reduce((s,x)=>s+Number(x.total||0),0), stock=data.inventario.reduce((s,x)=>s+Number(x.stock||0),0);
+      const max=Math.max(1,...data.ventas.map(x=>Number(x.total||0)));
+      shell(`<section class="stats">${stat("Ventas registradas",data.ventas.length,"Total de operaciones")}${stat("Ingresos registrados",money(total),"Suma de ventas")}${stat("Unidades en inventario",stock,"Existencias actuales")}${stat("Cotizaciones pendientes",data.cotizaciones.filter(x=>x.estado==="Pendiente").length,"Por hacer seguimiento")}</section><section class="panel"><h2>Ventas registradas</h2><div class="bars">${data.ventas.length?data.ventas.slice(-8).map(x=>`<div style="height:${Math.max(12,Number(x.total||0)/max*85)}%"><span>${money(x.total)}</span><small>${esc(x.fecha)}</small></div>`).join(""):'<p class="hint">Aún no hay ventas para mostrar.</p>'}</div></section>`);
+    }
+    bind();
+  }
+  function bind(){
+    document.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>openForm(b.dataset.action.split(":")[1])));
+    document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>openForm(b.dataset.edit,b.dataset.id)));
+    document.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>{
+      const type=b.dataset.delete,id=Number(b.dataset.id);
+      if(confirm("¿Deseas eliminar este registro?")){data[type]=data[type].filter(x=>x.id!==id);save();render();}
+    }));
+    const search=document.getElementById("searchInput");
+    if(search) search.addEventListener("input",()=>{const q=search.value.toLocaleLowerCase("es");document.querySelectorAll("tbody tr").forEach(tr=>tr.style.display=tr.textContent.toLocaleLowerCase("es").includes(q)?"":"none");});
+    document.querySelectorAll("[data-status]").forEach(s=>s.addEventListener("change",()=>{const x=data.cotizaciones.find(x=>x.id===Number(s.dataset.status));if(x){x.estado=s.value;save();}}));
+    document.getElementById("recordForm")?.addEventListener("submit",e=>{
+      e.preventDefault();if(!editing)return;
+      const type=editing.type, values=Object.fromEntries(new FormData(e.currentTarget).entries());
+      ["cantidad","valor","precio","stock"].forEach(k=>{if(values[k]!==undefined)values[k]=Number(values[k]);});
+      if(type==="ventas") values.total=values.cantidad*values.valor;
+      if(editing.id){const i=data[type].findIndex(x=>x.id===editing.id);data[type][i]={...data[type][i],...values};}
+      else data[type].push({id:Date.now(),...values});
+      save();closeForm();render();
+    });
+    document.querySelector(".close")?.addEventListener("click",closeForm);
+    document.getElementById("cancelModal")?.addEventListener("click",closeForm);
+    document.getElementById("modal")?.addEventListener("click",e=>{if(e.target.id==="modal")closeForm();});
+  }
+  save(); render();
+})();
